@@ -89,14 +89,14 @@ document.addEventListener('DOMContentLoaded', () => {
 
                 const data = await response.json();
 
-                if (data.success) {
-                    renderResults(data.result);
+                if (data.verdict) { // Check for valid response
+                    renderResults(data);
 
                     // Increment Usage
                     const newUsed = currentUsed + 1;
                     chrome.storage.local.set({
                         scansUsed: newUsed,
-                        lastReset: (newUsed === 1 && currentUsed === 0) ? Date.now() : lastReset // Set reset time on first scan if needed, or keep original track
+                        lastReset: (newUsed === 1 && currentUsed === 0) ? Date.now() : lastReset
                     });
                     updateCreditUI(newUsed);
 
@@ -126,30 +126,29 @@ document.addEventListener('DOMContentLoaded', () => {
 
         // Risk Score
         const scoreEl = document.getElementById('riskScore');
-        animateScore(scoreEl, 0, result.riskScore, 1000);
-        // scoreEl.textContent = result.riskScore + '/100'; // Handled by animateScore
+        animateScore(scoreEl, 0, result.risk_score, 1000);
 
-        // Verdict & Styling
         // Verdict & Styling
         const verdictEl = document.getElementById('verdict');
         const verdictCard = document.querySelector('.verdict-card');
 
-        verdictEl.textContent = result.classification;
-        statusBadge.textContent = result.classification;
+        verdictEl.textContent = result.verdict;
+        statusBadge.textContent = result.verdict;
 
         // Reset classes
         verdictCard.className = 'card verdict-card';
-        scoreEl.className = 'risk-value'; // Reset to base class
-        verdictEl.className = 'verdict-value'; // Reset to base class
+        scoreEl.className = 'risk-value';
+        verdictEl.className = 'verdict-value';
+        statusBadge.className = 'status-badge';
 
-        if (result.classification === 'SAFE') {
+        if (result.verdict === 'SAFE') {
             verdictCard.classList.add('bg-safe');
             scoreEl.classList.add('status-safe');
             verdictEl.classList.add('status-safe');
             statusBadge.classList.add('status-safe');
             statusBadge.style.color = '#00ff9d';
             statusBadge.style.borderColor = '#00ff9d';
-        } else if (result.classification === 'SUSPICIOUS') {
+        } else if (result.verdict === 'SUSPICIOUS') {
             verdictCard.classList.add('bg-suspicious');
             scoreEl.classList.add('status-suspicious');
             verdictEl.classList.add('status-suspicious');
@@ -166,62 +165,57 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         // Confidence
-        document.getElementById('confidence').textContent = result.confidence + '%';
+        document.getElementById('confidence').textContent = (result.confidence === 'VERY_HIGH' || result.confidence === 'HIGH') ?
+            result.confidence : result.confidence;
 
-        // Findings / Evidence
+        // Findings / Indicators
         const list = document.getElementById('findingsList');
-        list.className = 'findings-grid'; // Switch to grid layout
+        list.className = 'findings-grid';
         list.innerHTML = '';
 
-        // If we have detailed sources, use them
-        if (result.sources && result.sources.length > 0) {
-            // Sort: Detected first, then by confidence
-            const sortedSources = result.sources.sort((a, b) => {
-                if (a.detected === b.detected) return b.confidence - a.confidence;
-                return a.detected ? -1 : 1;
-            });
-
-            sortedSources.forEach(source => {
-                // Skip low confidence non-detections to keep UI clean
-                if (!source.detected && source.confidence < 30) return;
-
+        if (result.key_indicators && result.key_indicators.length > 0) {
+            result.key_indicators.forEach(indicator => {
                 const card = document.createElement('div');
-                card.className = `evidence-card ${source.detected ? 'detected' : 'safe'}`;
-
-                // Icon Selection
-                let icon = '🛡️';
-                if (source.name.includes('Entropy')) icon = '🧬';
-                if (source.name.includes('Homoglyph')) icon = '👁️';
-                if (source.name.includes('Brand')) icon = '🏢';
-                if (source.name.includes('Crypto')) icon = '🪙';
-                if (source.name.includes('Virus')) icon = '🦠';
-                if (source.name.includes('Identity')) icon = '👤';
-
-                card.innerHTML = `
-                    <div class="evidence-header">
-                        <span class="evidence-icon">${icon}</span>
-                        <span class="evidence-name">${source.name}</span>
-                        <span class="evidence-score">${source.confidence}%</span>
-                    </div>
-                    <div class="evidence-reason">${source.reason}</div>
-                `;
+                card.className = `evidence-card ${result.verdict === 'SAFE' ? 'safe' : 'detected'}`;
+                card.innerHTML = `<div class="evidence-reason">${indicator}</div>`;
                 list.appendChild(card);
             });
         } else {
-            // Fallback for simple API responses
-            result.reasons.slice(0, 3).forEach(reason => {
-                const li = document.createElement('div');
-                li.className = 'evidence-card safe';
-                li.textContent = reason;
-                list.appendChild(li);
-            });
-        }
-
-        if (list.children.length === 0) {
             const empty = document.createElement('div');
             empty.className = 'evidence-card safe';
-            empty.innerHTML = '<div class="evidence-reason">No specific threats detected by any engine.</div>';
+            empty.innerHTML = '<div class="evidence-reason">No specific threats detected.</div>';
             list.appendChild(empty);
+        }
+
+        // Enterprise Fields
+        const threatContainer = document.getElementById('threatType');
+        threatContainer.innerHTML = '';
+        if (result.threat_type && result.threat_type.length > 0) {
+            result.threat_type.forEach(type => {
+                const tag = document.createElement('span');
+                tag.className = 'tag';
+                tag.textContent = type;
+                threatContainer.appendChild(tag);
+            });
+        } else {
+            threatContainer.textContent = 'None';
+        }
+
+        document.getElementById('userImpact').textContent = result.user_impact;
+        document.getElementById('explanation').textContent = result.explanation;
+
+        const actionEl = document.getElementById('recommendedAction');
+        const actionContainer = document.getElementById('actionContainer');
+        actionEl.textContent = result.recommended_action;
+
+        // Action Styling
+        actionContainer.className = 'action-banner'; // Reset
+        if (result.recommended_action === 'BLOCK' || result.recommended_action === 'QUARANTINE') {
+            actionContainer.classList.add('action-block');
+        } else if (result.recommended_action === 'WARN') {
+            actionContainer.classList.add('action-warn');
+        } else {
+            actionContainer.classList.add('action-allow');
         }
     }
 
