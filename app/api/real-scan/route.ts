@@ -7,12 +7,12 @@ import { createClient } from "@/lib/supabase/server"
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
-  "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Requested-With",
+  "Access-Control-Allow-Headers": "Content-Type",
 }
 
 // Handles CORS preflight from the Chrome extension (browser always sends OPTIONS first)
 export async function OPTIONS() {
-  return new NextResponse(null, { status: 204, headers: CORS_HEADERS })
+  return new NextResponse(null, { status: 200, headers: CORS_HEADERS })
 }
 
 export async function POST(request: NextRequest) {
